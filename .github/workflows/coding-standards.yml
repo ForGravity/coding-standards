@@ -46,21 +46,21 @@ jobs:
       - id: files
         uses: jitterbit/get-changed-files@v1
         continue-on-error: true
+        with:
+          format: json
 
+      # An unset output means the comparison itself failed; an empty change list is "[]".
       - id: php
         env:
           ADDED_MODIFIED: ${{ steps.files.outputs.added_modified }}
         run: |
-          set -f
-          php_files=""
-          for changed_file in $ADDED_MODIFIED; do
-            case "$changed_file" in
-              *.php) php_files="$php_files $changed_file" ;;
-            esac
-          done
-          php_files="${php_files# }"
+          if [ -z "$ADDED_MODIFIED" ]; then
+            echo "::error title=PHP coding standards::Could not list the changed files, so PHPCS did not run."
+            exit 1
+          fi
+          php_files=$(jq -c '[.[] | select(endswith(".php"))]' <<< "$ADDED_MODIFIED")
           echo "files=$php_files" >> "$GITHUB_OUTPUT"
-          if [ -z "$php_files" ]; then
+          if [ "$php_files" = '[]' ]; then
             echo "::notice title=PHP coding standards::No PHP files changed; PHPCS skipped."
           fi
 
@@ -68,7 +68,7 @@ jobs:
     name: PHP coding standards
     runs-on: ubuntu-latest
     needs: changed-php-files
-    if: ${{ needs.changed-php-files.outputs.files != '' }}
+    if: ${{ needs.changed-php-files.outputs.files != '[]' }}
 
     steps:
       - name: Checkout repository
@@ -112,11 +112,7 @@ jobs:
       - name: Create the PHPCS file list
         env:
           PHP_FILES: ${{ needs.changed-php-files.outputs.files }}
-        run: |
-          set -f
-          for changed_file in $PHP_FILES; do
-            printf '%s\n' "$changed_file" >> "$GITHUB_WORKSPACE/file-list"
-          done
+        run: jq -r '.[]' <<< "$PHP_FILES" > "$GITHUB_WORKSPACE/file-list"
 
       - name: Run PHPCS on all changed files
         continue-on-error: true
