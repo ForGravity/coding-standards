@@ -34,10 +34,41 @@ on:
         required: true
 
 jobs:
+  changed-php-files:
+    name: Find changed PHP files
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+    outputs:
+      files: ${{ steps.php.outputs.files }}
+
+    steps:
+      # Fails when the head is not strictly ahead of the base, but still sets its outputs.
+      - id: files
+        uses: jitterbit/get-changed-files@v1
+        continue-on-error: true
+        with:
+          format: json
+
+      # An unset output means the comparison itself failed; an empty change list is "[]".
+      - id: php
+        env:
+          ADDED_MODIFIED: ${{ steps.files.outputs.added_modified }}
+        run: |
+          if [ -z "$ADDED_MODIFIED" ]; then
+            echo "::error title=PHP coding standards::Could not list the changed files, so PHPCS did not run."
+            exit 1
+          fi
+          php_files=$(jq -c '[.[] | select(endswith(".php"))]' <<< "$ADDED_MODIFIED")
+          echo "files=$php_files" >> "$GITHUB_OUTPUT"
+          if [ "$php_files" = '[]' ]; then
+            echo "::notice title=PHP coding standards::No PHP files changed; PHPCS skipped."
+          fi
+
   phpcs:
     name: PHP coding standards
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'pull_request' }}
+    needs: changed-php-files
+    if: ${{ needs.changed-php-files.outputs.files != '[]' }}
 
     steps:
       - name: Checkout repository
@@ -78,15 +109,10 @@ jobs:
       - name: Log PHPCS debug information
         run: ${PWD}/includes/vendor/bin/phpcs -i
 
-      - id: files
-        uses: jitterbit/get-changed-files@v1
-        continue-on-error: true
-
       - name: Create the PHPCS file list
-        run: |
-          for changed_file in ${{ steps.files.outputs.added_modified }}; do
-            printf ${changed_file}"\n" >> $GITHUB_WORKSPACE/file-list
-          done
+        env:
+          PHP_FILES: ${{ needs.changed-php-files.outputs.files }}
+        run: jq -r '.[]' <<< "$PHP_FILES" > "$GITHUB_WORKSPACE/file-list"
 
       - name: Run PHPCS on all changed files
         continue-on-error: true
