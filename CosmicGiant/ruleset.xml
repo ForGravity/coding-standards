@@ -86,12 +86,6 @@
     <rule ref="WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase">
         <type>warning</type>
     </rule>
-    <rule ref="WordPress.DB.PreparedSQL.InterpolatedNotPrepared">
-        <type>warning</type>
-    </rule>
-    <rule ref="WordPress.DB.PreparedSQL.NotPrepared">
-        <type>warning</type>
-    </rule>
     <rule ref="WordPress.Files.FileName.InvalidClassFileName">
         <type>warning</type>
     </rule>
